@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Facial Recognition</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --panel: #171d27;
+      --panel-alt: #1f2735;
+      --border: #2c374b;
+      --text: #e9eef7;
+      --muted: #9aa7bd;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: var(--panel);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+    .status-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .status-pill.matched {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 24px 32px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .video-wrap {
+      position: relative;
+      background: #0b0e13;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .video-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent-strong);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--accent); color: #07131f; }
+    button.danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .preview-box {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--panel-alt);
+      border: 1px dashed var(--border);
+    }
+    .preview-box img {
+      width: 56px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+    .banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      line-height: 1.35;
+    }
+    .banner.ok {
+      display: block;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .banner.err {
+      display: block;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .people-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .person-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+    }
+    .person-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .person-info img {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #0b0e13;
+    }
+    .person-name {
+      font-weight: 600;
+      font-size: 0.92rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.86rem;
+      padding: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Live Facial Detection &amp; Person Recognition</h1>
+    <div id="match-pill" class="status-pill">Waiting for camera...</div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="controls-row" style="justify-content: space-between;">
+        <h2>Live Webcam Stream</h2>
+        <div class="metrics">
+          <span id="metric-fps">FPS: 0.0</span>
+          <span id="metric-faces">Faces: 0</span>
+        </div>
+      </div>
+
+      <div class="video-wrap">
+        <img id="video-feed" src="/video_feed" alt="Live webcam recognition stream" />
+      </div>
+
+      <div id="camera-error" class="banner"></div>
+
+      <div class="controls-row">
+        <button id="btn-start" class="primary" type="button">Start Camera</button>
+        <button id="btn-stop" type="button">Stop Camera</button>
+        <button id="btn-blur" type="button">Blur: Off</button>
+        <button id="btn-snapshot" type="button">Save Snapshot</button>
+      </div>
+
+      <div class="slider-row">
+        <label for="threshold-slider">Match Sensitivity</label>
+        <input id="threshold-slider" type="range" min="0.20" max="0.65" step="0.01" value="0.36" />
+        <span id="threshold-value">0.36</span>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+      <section class="card">
+        <h2>Register Person Photo</h2>
+        <form id="enroll-form" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="form-group">
+            <label for="person-name">Person Name</label>
+            <input id="person-name" name="name" type="text" placeholder="e.g. Alice" required />
+          </div>
+
+          <div class="form-group">
+            <label for="person-file">Upload Clear Face Picture (PNG / JPG)</label>
+            <input id="person-file" name="file" type="file" accept="image/*" required />
+          </div>
+
+          <div id="upload-preview" class="preview-box">
+            <img id="preview-img" src="" alt="Selected photo preview" />
+            <span id="preview-name" style="font-size: 0.84rem; color: var(--muted);"></span>
+          </div>
+
+          <button id="btn-enroll" class="primary" type="submit">Register Person</button>
+          <div id="enroll-banner" class="banner"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="controls-row" style="justify-content: space-between;">
+          <h2>Registered People</h2>
+          <span id="enrolled-count" style="font-size: 0.84rem; color: var(--muted);">0</span>
+        </div>
+        <div id="people-list" class="people-list">
+          <div class="empty-state">No people registered yet. Upload a picture above to detect someone live.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const matchPill = document.getElementById("match-pill");
+    const metricFps = document.getElementById("metric-fps");
+    const metricFaces = document.getElementById("metric-faces");
+    const cameraError = document.getElementById("camera-error");
+    const btnStart = document.getElementById("btn-start");
+    const btnStop = document.getElementById("btn-stop");
+    const btnBlur = document.getElementById("btn-blur");
+    const btnSnapshot = document.getElementById("btn-snapshot");
+    const thresholdSlider = document.getElementById("threshold-slider");
+    const thresholdValue = document.getElementById("threshold-value");
+    const enrollForm = document.getElementById("enroll-form");
+    const personFile = document.getElementById("person-file");
+    const uploadPreview = document.getElementById("upload-preview");
+    const previewImg = document.getElementById("preview-img");
+    const previewName = document.getElementById("preview-name");
+    const enrollBanner = document.getElementById("enroll-banner");
+    const btnEnroll = document.getElementById("btn-enroll");
+    const peopleList = document.getElementById("people-list");
+    const enrolledCount = document.getElementById("enrolled-count");
+
+    let blurState = false;
+
+    function showBanner(el, message, isError) {
+      el.textContent = message;
+      el.className = "banner " + (isError ? "err" : "ok");
+    }
+
+    function clearBanner(el) {
+      el.textContent = "";
+      el.className = "banner";
+    }
+
+    async function fetchJson(url, options) {
+      const resp = await fetch(url, options);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `Request failed (${resp.status})`);
+      }
+      return data;
+    }
+
+    function applyStatus(status) {
+      metricFps.textContent = `FPS: ${Number(status.fps || 0).toFixed(1)}`;
+      metricFaces.textContent = `Faces: ${status.faces_count || 0}`;
+      blurState = Boolean(status.blur_faces);
+      btnBlur.textContent = blurState ? "Blur: On" : "Blur: Off";
+
+      if (typeof status.match_threshold === "number") {
+        thresholdSlider.value = status.match_threshold.toFixed(2);
+        thresholdValue.textContent = status.match_threshold.toFixed(2);
+      }
+
+      if (status.camera_error) {
+        showBanner(cameraError, `Camera error: ${status.camera_error}`, true);
+      } else {
+        clearBanner(cameraError);
+      }
+
+      if (!status.camera_running) {
+        matchPill.textContent = "Camera stopped";
+        matchPill.className = "status-pill";
+      } else if (status.matched_names && status.matched_names.length > 0) {
+        matchPill.textContent = `Detected: ${status.matched_names.join(", ")}`;
+        matchPill.className = "status-pill matched";
+      } else if (status.enrolled_count === 0) {
+        matchPill.textContent = "Camera live (register a photo to match)";
+        matchPill.className = "status-pill";
+      } else {
+        matchPill.textContent = "Scanning live feed...";
+        matchPill.className = "status-pill";
+      }
+
+      btnStart.disabled = Boolean(status.camera_running);
+      btnStop.disabled = !status.camera_running;
+    }
+
+    async function refreshPeople() {
+      const people = await fetchJson("/api/people");
+      enrolledCount.textContent = String(people.length);
+      peopleList.innerHTML = "";
+      if (people.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "No people registered yet. Upload a picture above to detect someone live.";
+        peopleList.appendChild(empty);
+        return;
+      }
+
+      for (const person of people) {
+        const row = document.createElement("div");
+        row.className = "person-item";
+
+        const info = document.createElement("div");
+        info.className = "person-info";
+
+        const img = document.createElement("img");
+        img.src = person.thumbnail_url;
+        img.alt = person.name;
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "person-name";
+        nameEl.textContent = person.name;
+
+        info.appendChild(img);
+        info.appendChild(nameEl);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "danger";
+        delBtn.textContent = "Remove";
+        delBtn.addEventListener("click", async () => {
+          try {
+            await fetchJson(`/api/people/${person.id}`, { method: "DELETE" });
+            await refreshPeople();
+          } catch (err) {
+            showBanner(enrollBanner, err.message, true);
+          }
+        });
+
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        peopleList.appendChild(row);
+      }
+    }
+
+    personFile.addEventListener("change", () => {
+      const file = personFile.files && personFile.files[0];
+      if (!file) {
+        uploadPreview.style.display = "none";
+        return;
+      }
+      previewImg.src = URL.createObjectURL(file);
+      previewName.textContent = file.name;
+      uploadPreview.style.display = "flex";
+    });
+
+    enrollForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner(enrollBanner);
+      btnEnroll.disabled = true;
+      try {
+        const formData = new FormData(enrollForm);
+        const created = await fetchJson("/api/people", { method: "POST", body: formData });
+        showBanner(enrollBanner, `Registered "${created.name}". Now scanning live camera for them.`, false);
+        enrollForm.reset();
+        uploadPreview.style.display = "none";
+        await refreshPeople();
+      } catch (err) {
+        showBanner(enrollBanner, err.message, true);
+      } finally {
+        btnEnroll.disabled = false;
+      }
+    });
+
+    btnStart.addEventListener("click", async () => {
+      const status = await fetchJson("/api/camera/start", { method: "POST" });
+      applyStatus(status);
+    });
+
+    btnStop.addEventListener("click", async () => {
+      const status = await fetchJson("/api/camera/stop", { method: "POST" });
+      applyStatus(status);
+    });
+
+    btnBlur.addEventListener("click", async () => {
+      const status = await fetchJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blur_faces: !blurState }),
+      });
+      applyStatus(status);
+    });
+
+    thresholdSlider.addEventListener("input", () => {
+      thresholdValue.textContent = Number(thresholdSlider.value).toFixed(2);
+    });
+
+    thresholdSlider.addEventListener("change", async () => {
+      const status = await fetchJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ match_threshold: Number(thresholdSlider.value) }),
+      });
+      applyStatus(status);
+    });
+
+    btnSnapshot.addEventListener("click", async () => {
+      try {
+        const res = await fetchJson("/api/snapshot", { method: "POST" });
+        showBanner(cameraError, `Saved snapshot: ${res.path}`, false);
+      } catch (err) {
+        showBanner(cameraError, err.message, true);
+      }
+    });
+
+    async function pollStatus() {
+      try {
+        const status = await fetchJson("/api/status");
+        applyStatus(status);
+      } catch (_) {
+        // Ignore transient poll errors during shutdown.
+      }
+    }
+
+    (async () => {
+      await refreshPeople();
+      try {
+        const status = await fetchJson("/api/camera/start", { method: "POST" });
+        applyStatus(status);
+      } catch (err) {
+        showBanner(cameraError, err.message, true);
+      }
+      setInterval(pollStatus, 700);
+    })();
+  </script>
+</body>
+</html>
