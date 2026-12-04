@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Facial Recognition</title>
+  <title>Live Facial Recognition &amp; Anti-Spoofing</title>
   <style>
     :root {
       --bg: #0f131a;
@@ -54,6 +54,11 @@
       background: rgba(34, 197, 94, 0.16);
       border-color: rgba(34, 197, 94, 0.55);
       color: #86efac;
+    }
+    .status-pill.spoof {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fca5a5;
     }
     main {
       max-width: 1280px;
@@ -141,12 +146,22 @@
       font-size: 0.86rem;
       color: var(--muted);
     }
+    .slider-row label { min-width: 126px; }
     .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
     .form-group {
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .checkbox-row input[type="checkbox"] { accent-color: var(--accent); }
     label {
       font-size: 0.84rem;
       color: var(--muted);
@@ -199,7 +214,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-height: 360px;
+      max-height: 340px;
       overflow-y: auto;
     }
     .person-item {
@@ -241,7 +256,7 @@
 </head>
 <body>
   <header>
-    <h1>Live Facial Detection &amp; Person Recognition</h1>
+    <h1>Live Facial Detection, Recognition &amp; Anti-Spoofing</h1>
     <div id="match-pill" class="status-pill">Waiting for camera...</div>
   </header>
 
@@ -252,6 +267,7 @@
         <div class="metrics">
           <span id="metric-fps">FPS: 0.0</span>
           <span id="metric-faces">Faces: 0</span>
+          <span id="metric-spoof">Liveness: Ready</span>
         </div>
       </div>
 
@@ -265,6 +281,8 @@
         <button id="btn-start" class="primary" type="button">Start Camera</button>
         <button id="btn-stop" type="button">Stop Camera</button>
         <button id="btn-blur" type="button">Blur: Off</button>
+        <button id="btn-spoof" type="button">Spoof Check: On</button>
+        <button id="btn-flip" type="button">Flip Live/Spoof</button>
         <button id="btn-snapshot" type="button">Save Snapshot</button>
       </div>
 
@@ -272,6 +290,12 @@
         <label for="threshold-slider">Match Sensitivity</label>
         <input id="threshold-slider" type="range" min="0.20" max="0.65" step="0.01" value="0.36" />
         <span id="threshold-value">0.36</span>
+      </div>
+
+      <div class="slider-row">
+        <label for="spoof-slider">Spoof Threshold (Strict)</label>
+        <input id="spoof-slider" type="range" min="0.10" max="0.90" step="0.01" value="0.50" />
+        <span id="spoof-value">0.50</span>
       </div>
     </section>
 
@@ -288,6 +312,11 @@
             <label for="person-file">Upload Clear Face Picture (PNG / JPG)</label>
             <input id="person-file" name="file" type="file" accept="image/*" required />
           </div>
+
+          <label class="checkbox-row">
+            <input id="block-spoof-upload" type="checkbox" checked />
+            <span>Block photo registration if spoof is detected</span>
+          </label>
 
           <div id="upload-preview" class="preview-box">
             <img id="preview-img" src="" alt="Selected photo preview" />
@@ -315,15 +344,21 @@
     const matchPill = document.getElementById("match-pill");
     const metricFps = document.getElementById("metric-fps");
     const metricFaces = document.getElementById("metric-faces");
+    const metricSpoof = document.getElementById("metric-spoof");
     const cameraError = document.getElementById("camera-error");
     const btnStart = document.getElementById("btn-start");
     const btnStop = document.getElementById("btn-stop");
     const btnBlur = document.getElementById("btn-blur");
+    const btnSpoof = document.getElementById("btn-spoof");
+    const btnFlip = document.getElementById("btn-flip");
     const btnSnapshot = document.getElementById("btn-snapshot");
     const thresholdSlider = document.getElementById("threshold-slider");
     const thresholdValue = document.getElementById("threshold-value");
+    const spoofSlider = document.getElementById("spoof-slider");
+    const spoofValue = document.getElementById("spoof-value");
     const enrollForm = document.getElementById("enroll-form");
     const personFile = document.getElementById("person-file");
+    const blockSpoofUpload = document.getElementById("block-spoof-upload");
     const uploadPreview = document.getElementById("upload-preview");
     const previewImg = document.getElementById("preview-img");
     const previewName = document.getElementById("preview-name");
@@ -333,6 +368,8 @@
     const enrolledCount = document.getElementById("enrolled-count");
 
     let blurState = false;
+    let spoofEnabled = true;
+    let invertSpoofLabels = false;
 
     function showBanner(el, message, isError) {
       el.textContent = message;
@@ -359,9 +396,32 @@
       blurState = Boolean(status.blur_faces);
       btnBlur.textContent = blurState ? "Blur: On" : "Blur: Off";
 
+      spoofEnabled = Boolean(status.spoof_enabled);
+      invertSpoofLabels = Boolean(status.invert_spoof_labels);
+      btnSpoof.disabled = !status.spoof_available;
+      btnFlip.disabled = !status.spoof_available;
+      btnFlip.textContent = invertSpoofLabels ? "Flip Live/Spoof: Inverted" : "Flip Live/Spoof";
+      btnSpoof.textContent = !status.spoof_available
+        ? "Spoof Model Missing"
+        : (spoofEnabled ? "Spoof Check: On" : "Spoof Check: Off");
+
+      if (!status.spoof_available || !spoofEnabled) {
+        metricSpoof.textContent = "Liveness: Off";
+      } else if (status.spoof_detected) {
+        metricSpoof.textContent = `Status: Spoof (${status.spoof_count})`;
+      } else if ((status.faces_count || 0) > 0) {
+        metricSpoof.textContent = "Status: Live";
+      } else {
+        metricSpoof.textContent = "Liveness: Ready";
+      }
+
       if (typeof status.match_threshold === "number") {
         thresholdSlider.value = status.match_threshold.toFixed(2);
         thresholdValue.textContent = status.match_threshold.toFixed(2);
+      }
+      if (typeof status.spoof_threshold === "number") {
+        spoofSlider.value = status.spoof_threshold.toFixed(2);
+        spoofValue.textContent = status.spoof_threshold.toFixed(2);
       }
 
       if (status.camera_error) {
@@ -373,8 +433,11 @@
       if (!status.camera_running) {
         matchPill.textContent = "Camera stopped";
         matchPill.className = "status-pill";
+      } else if (status.spoof_detected) {
+        matchPill.textContent = `Spoof Detected (${status.spoof_count})`;
+        matchPill.className = "status-pill spoof";
       } else if (status.matched_names && status.matched_names.length > 0) {
-        matchPill.textContent = `Detected: ${status.matched_names.join(", ")}`;
+        matchPill.textContent = `Live: ${status.matched_names.join(", ")}`;
         matchPill.className = "status-pill matched";
       } else if (status.enrolled_count === 0) {
         matchPill.textContent = "Camera live (register a photo to match)";
@@ -454,9 +517,11 @@
       btnEnroll.disabled = true;
       try {
         const formData = new FormData(enrollForm);
+        formData.append("allow_spoof", blockSpoofUpload.checked ? "false" : "true");
         const created = await fetchJson("/api/people", { method: "POST", body: formData });
         showBanner(enrollBanner, `Registered "${created.name}". Now scanning live camera for them.`, false);
         enrollForm.reset();
+        blockSpoofUpload.checked = true;
         uploadPreview.style.display = "none";
         await refreshPeople();
       } catch (err) {
@@ -485,6 +550,24 @@
       applyStatus(status);
     });
 
+    btnSpoof.addEventListener("click", async () => {
+      const status = await fetchJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spoof_enabled: !spoofEnabled }),
+      });
+      applyStatus(status);
+    });
+
+    btnFlip.addEventListener("click", async () => {
+      const status = await fetchJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invert_spoof_labels: !invertSpoofLabels }),
+      });
+      applyStatus(status);
+    });
+
     thresholdSlider.addEventListener("input", () => {
       thresholdValue.textContent = Number(thresholdSlider.value).toFixed(2);
     });
@@ -494,6 +577,19 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ match_threshold: Number(thresholdSlider.value) }),
+      });
+      applyStatus(status);
+    });
+
+    spoofSlider.addEventListener("input", () => {
+      spoofValue.textContent = Number(spoofSlider.value).toFixed(2);
+    });
+
+    spoofSlider.addEventListener("change", async () => {
+      const status = await fetchJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spoof_threshold: Number(spoofSlider.value) }),
       });
       applyStatus(status);
     });

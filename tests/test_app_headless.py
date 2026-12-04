@@ -89,3 +89,43 @@ def test_run_pipeline_headless_processes_frames_and_cleans_up() -> None:
     assert detector.calls == 3
     assert detector.closed is True
     assert source.released is True
+
+
+def test_run_pipeline_headless_invokes_spoof_detector() -> None:
+    class _FakeSpoof:
+        spoof_threshold = 0.5
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def predict_face(self, frame_bgr, bbox, margin=0.2):  # type: ignore[no-untyped-def]
+            raise AssertionError("Not expected")
+
+        def annotate_detections(self, frame_bgr, detections):  # type: ignore[no-untyped-def]
+            self.calls += 1
+            return [
+                Detection(
+                    bbox=d.bbox,
+                    confidence=d.confidence,
+                    keypoints=d.keypoints,
+                    is_spoof=False,
+                    spoof_score=0.1,
+                )
+                for d in detections
+            ]
+
+    frames = [np.zeros((100, 120, 3), dtype=np.uint8) for _ in range(2)]
+    source = _StubSource(frames)
+    detector = _StubDetector()
+    spoof = _FakeSpoof()
+
+    cfg = AppConfig(backend="mediapipe", max_frames=2, headless=True, spoof_check=True)
+    processed = run_pipeline(
+        cfg,
+        source_factory=lambda _cfg: source,
+        detector_factory=lambda _name, _cfg: detector,
+        spoof_detector_factory=lambda _cfg: spoof,
+    )
+
+    assert processed == 2
+    assert spoof.calls == 2

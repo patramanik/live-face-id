@@ -14,11 +14,12 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 import numpy as np
 from pydantic import BaseModel, Field
 
+from face_req.antispoof import KerasMobileNetSpoofDetector, SpoofDetector
 from face_req.app import save_snapshot
 from face_req.camera import FPSTracker, FrameSource, VideoStream
 from face_req.config import AppConfig
 from face_req.detectors.base import Detection
-from face_req.recognizer import DEFAULT_MATCH_THRESHOLD, SFaceRecognizer
+from face_req.recognizer import DEFAULT_MATCH_THRESHOLD, SFaceRecognizer, SpoofDetectedError
 from face_req.visualizer import annotate_frame
 
 
@@ -30,6 +31,10 @@ class SettingsUpdate(BaseModel):
 
     blur_faces: bool | None = None
     match_threshold: float | None = Field(default=None, ge=0.1, le=0.95)
+    spoof_enabled: bool | None = None
+    spoof_threshold: float | None = Field(default=None, ge=0.05, le=0.95)
+    invert_spoof_labels: bool | None = None
+    block_spoof_uploads: bool | None = None
 
 
 def _render_placeholder_jpeg(message: str) -> bytes:
@@ -57,6 +62,7 @@ class LiveRecognitionSession:
         config: AppConfig,
         *,
         recognizer: SFaceRecognizer | None = None,
+        spoof_detector: SpoofDetector | None = None,
         source_factory: Callable[[AppConfig], FrameSource] | None = None,
     ) -> None:
         self.config = config
@@ -66,6 +72,21 @@ class LiveRecognitionSession:
             min_confidence=max(0.5, config.min_confidence),
             match_threshold=config.match_threshold,
         )
+        if spoof_detector is not None:
+            self.spoof_detector: SpoofDetector | None = spoof_detector
+        elif config.spoof_check and config.spoof_model_path.is_file():
+            self.spoof_detector = KerasMobileNetSpoofDetector(
+                config.spoof_model_path,
+                spoof_threshold=config.spoof_threshold,
+                invert_labels=config.invert_spoof_labels,
+            )
+        else:
+            self.spoof_detector = None
+            if config.spoof_check:
+                print(
+                    f"Anti-spoofing model not found at '{config.spoof_model_path}'; spoof detection disabled."
+                )
+
         self._source_factory = source_factory or (lambda cfg: VideoStream(cfg.source))
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -73,6 +94,8 @@ class LiveRecognitionSession:
         self._stream: FrameSource | None = None
 
         self.blur_faces = config.blur_faces
+        self.spoof_enabled = config.spoof_check and self.spoof_detector is not None
+        self.block_spoof_uploads = config.block_spoof_uploads
         self._camera_running = False
         self._camera_error: str | None = None
         self._latest_jpeg: bytes | None = None
@@ -123,6 +146,7 @@ class LiveRecognitionSession:
             with self._lock:
                 stream = self._stream
                 blur_faces = self.blur_faces
+                spoof_active = self.spoof_enabled and self.spoof_detector is not None
             if stream is None:
                 break
 
@@ -135,6 +159,8 @@ class LiveRecognitionSession:
                 frame = cv2.flip(frame, 1)
 
             detections = self.recognizer.detect_and_recognize(frame)
+            if spoof_active and detections and self.spoof_detector is not None:
+                detections = self.spoof_detector.annotate_detections(frame, detections)
             fps = fps_tracker.tick()
             annotated = annotate_frame(
                 frame,
@@ -161,12 +187,28 @@ class LiveRecognitionSession:
         *,
         blur_faces: bool | None = None,
         match_threshold: float | None = None,
+        spoof_enabled: bool | None = None,
+        spoof_threshold: float | None = None,
+        invert_spoof_labels: bool | None = None,
+        block_spoof_uploads: bool | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             if blur_faces is not None:
                 self.blur_faces = blur_faces
             if match_threshold is not None:
                 self.recognizer.match_threshold = match_threshold
+            if spoof_enabled is not None:
+                self.spoof_enabled = bool(spoof_enabled and self.spoof_detector is not None)
+            if spoof_threshold is not None and self.spoof_detector is not None:
+                self.spoof_detector.spoof_threshold = spoof_threshold
+            if (
+                invert_spoof_labels is not None
+                and self.spoof_detector is not None
+                and hasattr(self.spoof_detector, "invert_labels")
+            ):
+                self.spoof_detector.invert_labels = invert_spoof_labels
+            if block_spoof_uploads is not None:
+                self.block_spoof_uploads = block_spoof_uploads
             return self.get_status_locked()
 
     def capture_snapshot(self) -> Path:
@@ -181,27 +223,49 @@ class LiveRecognitionSession:
             {
                 det.label
                 for det in self._latest_detections
-                if det.label is not None and det.label != "Unknown"
+                if det.label is not None
+                and det.label != "Unknown"
+                and det.is_spoof is not True
             }
         )
+        spoof_count = sum(1 for det in self._latest_detections if det.is_spoof is True)
         detections_payload = [
             {
                 "bbox": list(det.bbox),
                 "confidence": round(det.confidence, 3),
                 "label": det.label,
                 "match_score": round(det.match_score, 3) if det.match_score is not None else None,
+                "is_spoof": det.is_spoof,
+                "spoof_score": round(det.spoof_score, 3) if det.spoof_score is not None else None,
             }
             for det in self._latest_detections
         ]
+        spoof_threshold = (
+            round(self.spoof_detector.spoof_threshold, 3)
+            if self.spoof_detector is not None
+            else round(self.config.spoof_threshold, 3)
+        )
+        invert_spoof_labels = (
+            bool(getattr(self.spoof_detector, "invert_labels", self.config.invert_spoof_labels))
+            if self.spoof_detector is not None
+            else self.config.invert_spoof_labels
+        )
         return {
             "camera_running": self._camera_running,
             "camera_error": self._camera_error,
             "fps": round(self._latest_fps, 1),
             "faces_count": len(self._latest_detections),
             "matched_names": matched_names,
+            "spoof_detected": spoof_count > 0,
+            "spoof_count": spoof_count,
             "detections": detections_payload,
             "blur_faces": self.blur_faces,
             "match_threshold": round(self.recognizer.match_threshold, 3),
+            "spoof_available": self.spoof_detector is not None,
+            "spoof_enabled": self.spoof_enabled,
+            "spoof_threshold": spoof_threshold,
+            "invert_spoof_labels": invert_spoof_labels,
+            "block_spoof_uploads": self.block_spoof_uploads,
             "enrolled_count": len(self.recognizer.list_people()),
         }
 
@@ -277,6 +341,10 @@ def create_app(
         return active_session.update_settings(
             blur_faces=payload.blur_faces,
             match_threshold=payload.match_threshold,
+            spoof_enabled=payload.spoof_enabled,
+            spoof_threshold=payload.spoof_threshold,
+            invert_spoof_labels=payload.invert_spoof_labels,
+            block_spoof_uploads=payload.block_spoof_uploads,
         )
 
     @app.post("/api/snapshot")
@@ -295,6 +363,7 @@ def create_app(
     async def enroll_person(
         name: str = Form(...),
         file: UploadFile = File(...),
+        allow_spoof: bool = Form(False),
     ) -> dict[str, str]:
         raw_bytes = await file.read()
         if not raw_bytes:
@@ -308,8 +377,19 @@ def create_app(
                 detail="Unsupported or corrupted image file. Upload a PNG or JPEG photo.",
             )
 
+        spoof_det = (
+            active_session.spoof_detector if active_session.spoof_enabled else None
+        )
+        should_block = active_session.block_spoof_uploads and not allow_spoof
         try:
-            person = active_session.recognizer.enroll_image(name=name, image_bgr=image_bgr)
+            person = active_session.recognizer.enroll_image(
+                name=name,
+                image_bgr=image_bgr,
+                spoof_detector=spoof_det,
+                block_spoof=should_block,
+            )
+        except SpoofDetectedError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

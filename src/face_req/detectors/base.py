@@ -18,6 +18,8 @@ class Detection:
         keypoints: Optional named facial landmarks as {name: (x, y)}.
         label: Optional recognized person name (or "Unknown") when matching is active.
         match_score: Optional cosine similarity score from recognition matching.
+        is_spoof: Optional anti-spoofing flag (True = spoof/fake, False = real/live).
+        spoof_score: Optional raw spoof probability score in [0.0, 1.0].
     """
 
     bbox: tuple[int, int, int, int]
@@ -25,6 +27,8 @@ class Detection:
     keypoints: dict[str, tuple[int, int]] = field(default_factory=dict)
     label: str | None = None
     match_score: float | None = None
+    is_spoof: bool | None = None
+    spoof_score: float | None = None
 
     def clamped(self, frame_width: int, frame_height: int) -> Detection:
         """Return a copy with bbox and keypoints clamped to frame dimensions."""
@@ -47,6 +51,8 @@ class Detection:
             keypoints=clamped_kp,
             label=self.label,
             match_score=self.match_score,
+            is_spoof=self.is_spoof,
+            spoof_score=self.spoof_score,
         )
 
 

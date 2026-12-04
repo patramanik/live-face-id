@@ -9,6 +9,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from face_req.antispoof import KerasMobileNetSpoofDetector, SpoofDetector
 from face_req.camera import FPSTracker, FrameSource, VideoStream
 from face_req.config import AppConfig
 from face_req.detectors import AVAILABLE_BACKENDS, Detection, FaceDetector, create_detector
@@ -72,6 +73,7 @@ def run_pipeline(
     *,
     source_factory: Callable[[AppConfig], FrameSource] | None = None,
     detector_factory: Callable[[str, AppConfig], FaceDetector] | None = None,
+    spoof_detector_factory: Callable[[AppConfig], SpoofDetector | None] | None = None,
 ) -> int:
     """Execute the live facial detection loop and return the number of frames processed."""
     make_source = source_factory or (lambda cfg: VideoStream(cfg.source))
@@ -83,6 +85,22 @@ def run_pipeline(
             model_path=cfg.model_path if name == cfg.backend else None,
         )
     )
+
+    def _default_spoof_factory(cfg: AppConfig) -> SpoofDetector | None:
+        if not cfg.spoof_check:
+            return None
+        if not cfg.spoof_model_path.is_file():
+            print(
+                f"Anti-spoofing model not found at '{cfg.spoof_model_path}'; running without spoof check."
+            )
+            return None
+        return KerasMobileNetSpoofDetector(
+            cfg.spoof_model_path,
+            spoof_threshold=cfg.spoof_threshold,
+            invert_labels=cfg.invert_spoof_labels,
+        )
+
+    make_spoof = spoof_detector_factory or _default_spoof_factory
 
     backend_index = (
         AVAILABLE_BACKENDS.index(config.backend)
@@ -96,6 +114,7 @@ def run_pipeline(
 
     stream = make_source(config)
     detector = make_detector(active_backend, config)
+    spoof_detector = make_spoof(config)
 
     try:
         while True:
@@ -110,6 +129,8 @@ def run_pipeline(
                 frame = cv2.flip(frame, 1)
 
             detections = detect_with_scale(detector, frame, scale=config.scale)
+            if spoof_detector is not None and detections:
+                detections = spoof_detector.annotate_detections(frame, detections)
             fps = fps_tracker.tick()
             annotated = annotate_frame(
                 frame,

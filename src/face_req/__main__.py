@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sys
 
-from face_req.app import run_pipeline
 from face_req.config import parse_args
 
 
@@ -17,6 +16,8 @@ def main(argv: list[str] | None = None) -> int:
 
             run_web_server(config)
         else:
+            from face_req.app import run_pipeline
+
             run_pipeline(config)
     except KeyboardInterrupt:
         return 0

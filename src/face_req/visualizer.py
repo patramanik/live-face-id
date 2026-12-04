@@ -11,6 +11,7 @@ from face_req.detectors.base import Detection
 _BOX_COLOR = (46, 204, 113)  # Emerald green (BGR)
 _MATCH_COLOR = (255, 210, 48)  # Bright cyan-blue for matched target (BGR)
 _UNKNOWN_COLOR = (56, 165, 255)  # Warm amber for unknown face (BGR)
+_SPOOF_COLOR = (48, 59, 255)  # Alert red for spoofed face (BGR)
 _KEYPOINT_COLOR = (0, 215, 255)  # Gold (BGR)
 _TEXT_COLOR = (255, 255, 255)
 _HUD_BG = (20, 24, 30)
@@ -56,16 +57,25 @@ def annotate_frame(
         if blur_faces:
             apply_face_blur(canvas, det.bbox)
 
-        if det.label is not None:
-            is_known = det.label != "Unknown"
-            box_color = _MATCH_COLOR if is_known else _UNKNOWN_COLOR
-            if det.match_score is not None and is_known:
-                label = f"{det.label} ({det.match_score:.2f})"
+        if det.is_spoof is True:
+            box_color = _SPOOF_COLOR
+            spoof_pct = f" ({det.spoof_score * 100:.0f}%)" if det.spoof_score is not None else ""
+            if det.label is not None and det.label != "Unknown":
+                label = f"Spoof | {det.label}{spoof_pct}"
             else:
-                label = det.label
+                label = f"Spoof{spoof_pct}"
         else:
-            box_color = _BOX_COLOR
-            label = f"{det.confidence * 100:.0f}%"
+            prefix = "Live | " if det.is_spoof is False else ""
+            if det.label is not None:
+                is_known = det.label != "Unknown"
+                box_color = _MATCH_COLOR if is_known else _UNKNOWN_COLOR
+                if det.match_score is not None and is_known:
+                    label = f"{prefix}{det.label} ({det.match_score:.2f})"
+                else:
+                    label = f"{prefix}{det.label}"
+            else:
+                box_color = _BOX_COLOR
+                label = f"{prefix}{det.confidence * 100:.0f}%"
 
         cv2.rectangle(canvas, (x, y), (x + w, y + h), box_color, 2)
 
@@ -78,13 +88,14 @@ def annotate_frame(
             box_color,
             cv2.FILLED,
         )
+        label_text_color = (255, 255, 255) if det.is_spoof is True else (15, 20, 15)
         cv2.putText(
             canvas,
             label,
             (x + 5, label_top + th + 3),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,
-            (15, 20, 15),
+            label_text_color,
             1,
             cv2.LINE_AA,
         )
@@ -94,13 +105,20 @@ def annotate_frame(
                 cv2.circle(canvas, (kx, ky), 3, _KEYPOINT_COLOR, cv2.FILLED, cv2.LINE_AA)
 
     matched_names = sorted(
-        {det.label for det in detections if det.label is not None and det.label != "Unknown"}
+        {
+            det.label
+            for det in detections
+            if det.label is not None and det.label != "Unknown" and det.is_spoof is not True
+        }
     )
+    spoof_detected = any(det.is_spoof is True for det in detections)
     hud_line = f"FPS: {fps:4.1f} | Faces: {len(detections)}"
     if backend_name:
         hud_line += f" | {backend_name}"
     if matched_names:
         hud_line += f" | Match: {', '.join(matched_names)}"
+    if spoof_detected:
+        hud_line += " | SPOOF ALERT"
     if blur_faces:
         hud_line += " | BLUR"
 

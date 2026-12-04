@@ -57,3 +57,30 @@ def test_annotate_frame_renders_recognized_and_unknown_labels() -> None:
     annotated = annotate_frame(frame, detections, fps=30.0, backend_name="yunet+sface")
     assert annotated.shape == frame.shape
     assert annotated.sum() > 0
+
+
+def test_annotate_frame_renders_spoof_and_real_overlays() -> None:
+    frame = np.zeros((160, 240, 3), dtype=np.uint8)
+    detections = [
+        Detection(
+            bbox=(20, 40, 60, 60),
+            confidence=0.95,
+            label="Alice",
+            match_score=0.72,
+            is_spoof=False,
+            spoof_score=0.12,
+        ),
+        Detection(
+            bbox=(120, 40, 60, 60),
+            confidence=0.93,
+            label="Alice",
+            match_score=0.68,
+            is_spoof=True,
+            spoof_score=0.91,
+        ),
+    ]
+
+    annotated = annotate_frame(frame, detections, fps=25.0, backend_name="yunet+sface")
+    assert annotated.shape == frame.shape
+    # Spoof box should draw strong red channel pixels around the second bbox.
+    assert int(annotated[40:100, 120:180, 2].max()) > 200

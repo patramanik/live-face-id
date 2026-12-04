@@ -33,6 +33,11 @@ class AppConfig:
     host: str = "127.0.0.1"
     port: int = 8000
     match_threshold: float = 0.363
+    spoof_check: bool = True
+    spoof_model_path: Path = Path("models") / "model_1_gdrive.h5"
+    spoof_threshold: float = 0.5
+    invert_spoof_labels: bool = True
+    block_spoof_uploads: bool = True
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.min_confidence <= 1.0:
@@ -41,6 +46,8 @@ class AppConfig:
             raise ValueError("scale must be between 0.1 and 1.0")
         if not 0.0 <= self.match_threshold <= 1.0:
             raise ValueError("match_threshold must be between 0.0 and 1.0")
+        if not 0.0 <= self.spoof_threshold <= 1.0:
+            raise ValueError("spoof_threshold must be between 0.0 and 1.0")
 
 
 def parse_source(raw: str) -> SourceType:
@@ -152,6 +159,33 @@ def parse_args(argv: list[str] | None = None) -> AppConfig:
         default=0.363,
         help="Cosine similarity threshold for person recognition in [0.0, 1.0] (default: 0.363).",
     )
+    parser.add_argument(
+        "--no-spoof",
+        action="store_true",
+        help="Disable MobileNetV2 anti-spoofing detection.",
+    )
+    parser.add_argument(
+        "--spoof-model-path",
+        type=Path,
+        default=Path("models") / "model_1_gdrive.h5",
+        help="Path to Keras `.h5` or `.keras` anti-spoofing model (default: models/model_1_gdrive.h5).",
+    )
+    parser.add_argument(
+        "--spoof-threshold",
+        type=float,
+        default=0.5,
+        help="Minimum live-confidence threshold in [0.0, 1.0]; higher is stricter (default: 0.5).",
+    )
+    parser.add_argument(
+        "--invert-spoof-labels",
+        action="store_true",
+        help="Flip spoof model output polarity (treat raw score >= 0.5 as Live instead of Spoof).",
+    )
+    parser.add_argument(
+        "--allow-spoof-uploads",
+        action="store_true",
+        help="Allow registering uploaded photos even if flagged as spoof.",
+    )
 
     ns = parser.parse_args(argv)
     return AppConfig(
@@ -172,4 +206,9 @@ def parse_args(argv: list[str] | None = None) -> AppConfig:
         host=ns.host,
         port=ns.port,
         match_threshold=ns.match_threshold,
+        spoof_check=not ns.no_spoof,
+        spoof_model_path=ns.spoof_model_path,
+        spoof_threshold=ns.spoof_threshold,
+        invert_spoof_labels=not ns.invert_spoof_labels,
+        block_spoof_uploads=not ns.allow_spoof_uploads,
     )

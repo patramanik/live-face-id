@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from face_req.detectors.base import Detection, FaceDetector
-from face_req.detectors.haar_detector import HaarFaceDetector
-from face_req.detectors.mediapipe_detector import MediaPipeFaceDetector
-from face_req.detectors.yunet_detector import YuNetFaceDetector
 from face_req.models import resolve_model_path
+
+if TYPE_CHECKING:
+    from face_req.detectors.haar_detector import HaarFaceDetector
+    from face_req.detectors.mediapipe_detector import MediaPipeFaceDetector
+    from face_req.detectors.yunet_detector import YuNetFaceDetector
 
 AVAILABLE_BACKENDS: tuple[str, ...] = ("mediapipe", "yunet", "haar")
 
@@ -23,6 +26,22 @@ __all__ = [
 ]
 
 
+def __getattr__(name: str) -> Any:
+    if name == "HaarFaceDetector":
+        from face_req.detectors.haar_detector import HaarFaceDetector
+
+        return HaarFaceDetector
+    if name == "MediaPipeFaceDetector":
+        from face_req.detectors.mediapipe_detector import MediaPipeFaceDetector
+
+        return MediaPipeFaceDetector
+    if name == "YuNetFaceDetector":
+        from face_req.detectors.yunet_detector import YuNetFaceDetector
+
+        return YuNetFaceDetector
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def create_detector(
     backend: str,
     *,
@@ -34,9 +53,13 @@ def create_detector(
     """Instantiate a face detector by backend name."""
     normalized = backend.strip().lower()
     if normalized == "haar":
+        from face_req.detectors.haar_detector import HaarFaceDetector
+
         return HaarFaceDetector(cascade_path=model_path)
 
     if normalized == "mediapipe":
+        from face_req.detectors.mediapipe_detector import MediaPipeFaceDetector
+
         resolved = resolve_model_path(
             "mediapipe",
             models_dir=models_dir,
@@ -46,6 +69,8 @@ def create_detector(
         return MediaPipeFaceDetector(model_path=resolved, min_confidence=min_confidence)
 
     if normalized == "yunet":
+        from face_req.detectors.yunet_detector import YuNetFaceDetector
+
         resolved = resolve_model_path(
             "yunet",
             models_dir=models_dir,

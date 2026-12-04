@@ -2,7 +2,9 @@ fastapi>=0.115.0
 mediapipe>=1.0.0
 numpy>=1.26.0
 opencv-contrib-python>=4.8.0
+pyfive==1.2.1
 python-multipart>=0.0.9
 uvicorn>=0.30.0
 httpx>=0.27.0
 pytest>=8.0
+-e .

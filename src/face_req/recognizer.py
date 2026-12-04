@@ -12,12 +12,21 @@ import uuid
 import cv2
 import numpy as np
 
+from face_req.antispoof import SpoofDetector, SpoofPrediction
 from face_req.detectors.base import Detection
 from face_req.models import resolve_model_path
 
 
 DEFAULT_MATCH_THRESHOLD = 0.363
 _MAX_ENROLL_SIDE = 1600
+
+
+class SpoofDetectedError(ValueError):
+    """Raised when an uploaded photo fails the anti-spoofing check."""
+
+    def __init__(self, message: str, prediction: SpoofPrediction) -> None:
+        super().__init__(message)
+        self.prediction = prediction
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,8 +176,15 @@ class SFaceRecognizer:
         _, raw_faces = self._detector.detect(frame_bgr)
         return raw_faces
 
-    def enroll_image(self, name: str, image_bgr: np.ndarray) -> EnrolledPerson:
-        """Detect the primary face in image_bgr, extract SFace embedding, and save."""
+    def enroll_image(
+        self,
+        name: str,
+        image_bgr: np.ndarray,
+        *,
+        spoof_detector: SpoofDetector | None = None,
+        block_spoof: bool = True,
+    ) -> EnrolledPerson:
+        """Detect the primary face in image_bgr, optionally check spoof, and save."""
         clean_name = name.strip()
         if not clean_name:
             raise ValueError("Person name must not be empty.")
@@ -183,6 +199,19 @@ class SFaceRecognizer:
 
             # Pick the largest face bounding box in case background faces appear.
             primary_face = max(raw_faces, key=lambda row: float(row[2] * row[3]))
+            x, y, w, h = (max(0, int(round(v))) for v in primary_face[:4])
+
+            if spoof_detector is not None and block_spoof:
+                pred = spoof_detector.predict_face(prepared, (x, y, w, h))
+                if pred.is_spoof:
+                    raise SpoofDetectedError(
+                        (
+                            f"Spoof detected in uploaded photo (score={pred.spoof_score:.2f}). "
+                            "Upload a real photo or uncheck 'Block spoofed photos'."
+                        ),
+                        prediction=pred,
+                    )
+
             aligned = self._recognizer.alignCrop(prepared, primary_face)
             embedding = self._recognizer.feature(aligned).copy()
 
@@ -192,7 +221,6 @@ class SFaceRecognizer:
             created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
             self._gallery_dir.mkdir(parents=True, exist_ok=True)
-            x, y, w, h = (max(0, int(round(v))) for v in primary_face[:4])
             pad_x = int(w * 0.25)
             pad_y = int(h * 0.25)
             img_h, img_w = prepared.shape[:2]

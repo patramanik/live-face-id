@@ -14,6 +14,7 @@ dependencies = [
     "mediapipe>=1.0.0",
     "numpy>=1.26.0",
     "opencv-contrib-python>=4.8.0",
+    "pyfive==1.2.1",
     "python-multipart>=0.0.9",
     "uvicorn>=0.30.0",
 ]
@@ -29,6 +30,9 @@ face-req = "face_req.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"face_req.web" = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import time
 
@@ -9,9 +10,10 @@ import cv2
 from fastapi.testclient import TestClient
 import numpy as np
 
+from face_req.antispoof import SpoofPrediction
 from face_req.config import AppConfig
 from face_req.detectors.base import Detection
-from face_req.recognizer import EnrolledPerson
+from face_req.recognizer import EnrolledPerson, SpoofDetectedError
 from face_req.web.server import LiveRecognitionSession, create_app
 
 
@@ -45,12 +47,24 @@ class _FakeRecognizer:
                 return path if path.is_file() else None
         return None
 
-    def enroll_image(self, name: str, image_bgr: np.ndarray) -> EnrolledPerson:
+    def enroll_image(
+        self,
+        name: str,
+        image_bgr: np.ndarray,
+        *,
+        spoof_detector=None,  # type: ignore[no-untyped-def]
+        block_spoof: bool = True,
+    ) -> EnrolledPerson:
         if not name.strip():
             raise ValueError("Person name must not be empty.")
         # Treat an all-black image as "no face detected" in this fake.
         if int(image_bgr.sum()) == 0:
             raise ValueError("No face detected in the uploaded picture.")
+
+        if spoof_detector is not None and block_spoof:
+            pred = spoof_detector.predict_face(image_bgr, (10, 10, 40, 40))
+            if pred.is_spoof:
+                raise SpoofDetectedError("Spoof detected in uploaded photo.", pred)
 
         pid = f"p{len(self._people) + 1}"
         img_name = f"{pid}.jpg"
@@ -92,19 +106,44 @@ def _encode_png(value: int) -> bytes:
     return buf.tobytes()
 
 
+class _FakeSpoofDetector:
+    def __init__(self, *, threshold: float = 0.5, force_live_spoof: bool = False) -> None:
+        self.spoof_threshold = threshold
+        self.invert_labels = False
+        self.force_live_spoof = force_live_spoof
+
+    def predict_face(
+        self, frame_bgr: np.ndarray, bbox: tuple[int, int, int, int], margin: float = 0.2
+    ) -> SpoofPrediction:
+        # Treat pixel intensity < 120 as spoof in tests.
+        is_spoof = int(frame_bgr[0, 0, 0]) < 120
+        score = 0.91 if is_spoof else 0.08
+        return SpoofPrediction(is_spoof=is_spoof, spoof_score=score)
+
+    def annotate_detections(
+        self, frame_bgr: np.ndarray, detections: list[Detection]
+    ) -> list[Detection]:
+        if self.force_live_spoof:
+            return [replace(d, is_spoof=True, spoof_score=0.92) for d in detections]
+        return [replace(d, is_spoof=False, spoof_score=0.07) for d in detections]
+
+
 def test_web_api_enrollment_settings_and_camera_lifecycle(tmp_path: Path) -> None:
     cfg = AppConfig(
         web=True,
         gallery_dir=tmp_path / "gallery",
         snapshots_dir=tmp_path / "snapshots",
+        spoof_check=False,
     )
     fake_rec = _FakeRecognizer(cfg.gallery_dir)
     fake_source = _FakeSource()
     session = LiveRecognitionSession(
         cfg,
         recognizer=fake_rec,  # type: ignore[arg-type]
+        spoof_detector=_FakeSpoofDetector(),
         source_factory=lambda _cfg: fake_source,
     )
+    session.spoof_enabled = True
     app = create_app(cfg, session=session)
 
     with TestClient(app) as client:
@@ -178,3 +217,61 @@ def test_web_api_enrollment_settings_and_camera_lifecycle(tmp_path: Path) -> Non
         # Delete person.
         assert client.delete(f"/api/people/{person['id']}").status_code == 200
         assert client.delete(f"/api/people/{person['id']}").status_code == 404
+
+
+def test_web_api_blocks_spoofed_upload_and_flags_live_spoof(tmp_path: Path) -> None:
+    cfg = AppConfig(
+        web=True,
+        gallery_dir=tmp_path / "gallery",
+        snapshots_dir=tmp_path / "snapshots",
+    )
+    fake_rec = _FakeRecognizer(cfg.gallery_dir)
+    fake_source = _FakeSource()
+    spoof = _FakeSpoofDetector(force_live_spoof=True)
+    session = LiveRecognitionSession(
+        cfg,
+        recognizer=fake_rec,  # type: ignore[arg-type]
+        spoof_detector=spoof,
+        source_factory=lambda _cfg: fake_source,
+    )
+    app = create_app(cfg, session=session)
+
+    with TestClient(app) as client:
+        # Intensity 80 triggers _FakeSpoofDetector -> blocked with 400.
+        blocked = client.post(
+            "/api/people",
+            data={"name": "Bob"},
+            files={"file": ("spoof.png", _encode_png(80), "image/png")},
+        )
+        assert blocked.status_code == 400
+        assert "Spoof detected" in blocked.json()["detail"]
+
+        # Explicitly allowing spoof bypasses upload block when user chooses.
+        allowed = client.post(
+            "/api/people",
+            data={"name": "Bob", "allow_spoof": "true"},
+            files={"file": ("spoof.png", _encode_png(80), "image/png")},
+        )
+        assert allowed.status_code == 201
+
+        client.post("/api/camera/start")
+        status_json = {}
+        for _ in range(25):
+            status_json = client.get("/api/status").json()
+            if status_json["spoof_detected"]:
+                break
+            time.sleep(0.02)
+
+        assert status_json["spoof_detected"] is True
+        assert status_json["spoof_count"] == 1
+        # Spoofed face must NOT be reported as a verified match.
+        assert status_json["matched_names"] == []
+
+        updated = client.post(
+            "/api/settings",
+            json={"spoof_enabled": False, "spoof_threshold": 0.65, "invert_spoof_labels": True},
+        ).json()
+        assert updated["spoof_enabled"] is False
+        assert updated["spoof_threshold"] == 0.65
+        assert updated["invert_spoof_labels"] is True
+        client.post("/api/camera/stop")

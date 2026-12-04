@@ -68,8 +68,13 @@ def resolve_model_path(
 
     models_dir.mkdir(parents=True, exist_ok=True)
     tmp_target = target.with_suffix(target.suffix + ".tmp")
+    print(f"Downloading {backend} model to {target}...")
+    request = urllib.request.Request(
+        spec.url,
+        headers={"User-Agent": "live-face-id/0.1.0"},
+    )
     try:
-        with urllib.request.urlopen(spec.url, timeout=30) as response, tmp_target.open("wb") as out:
+        with urllib.request.urlopen(request, timeout=120) as response, tmp_target.open("wb") as out:
             shutil.copyfileobj(response, out)
         tmp_target.replace(target)
     except Exception as exc:
