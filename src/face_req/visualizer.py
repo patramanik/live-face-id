@@ -59,13 +59,21 @@ def annotate_frame(
 
         if det.is_spoof is True:
             box_color = _SPOOF_COLOR
-            spoof_pct = f" ({det.spoof_score * 100:.0f}%)" if det.spoof_score is not None else ""
+            spoof_pct = f" {det.spoof_score * 100:.0f}%" if det.spoof_score is not None else ""
             if det.label is not None and det.label != "Unknown":
-                label = f"Spoof | {det.label}{spoof_pct}"
+                label = f"Spoof{spoof_pct} | {det.label}"
             else:
                 label = f"Spoof{spoof_pct}"
         else:
-            prefix = "Live | " if det.is_spoof is False else ""
+            if det.is_spoof is False:
+                live_pct = (
+                    f" {(1.0 - det.spoof_score) * 100:.0f}%"
+                    if det.spoof_score is not None
+                    else ""
+                )
+                prefix = f"Live{live_pct} | "
+            else:
+                prefix = ""
             if det.label is not None:
                 is_known = det.label != "Unknown"
                 box_color = _MATCH_COLOR if is_known else _UNKNOWN_COLOR

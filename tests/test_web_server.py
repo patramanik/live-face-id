@@ -224,6 +224,7 @@ def test_web_api_blocks_spoofed_upload_and_flags_live_spoof(tmp_path: Path) -> N
         web=True,
         gallery_dir=tmp_path / "gallery",
         snapshots_dir=tmp_path / "snapshots",
+        block_spoof_uploads=True,
     )
     fake_rec = _FakeRecognizer(cfg.gallery_dir)
     fake_source = _FakeSource()

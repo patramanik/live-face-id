@@ -33,7 +33,7 @@
                                          ▼
                            ┌───────────────────────────┐
                            │    KerasSpoofDetector     │
-                           │ (antispoof.py / .h5/.keras)│
+                           │    (antispoof.py / .h5)   │
                            └─────────────┬─────────────┘
                                          ▼
                            ┌───────────────────────────┐
@@ -89,9 +89,8 @@
 ### 2.6 Face Anti-Spoofing (`antispoof.py`)
 - [`src/face_req/antispoof.py`](../src/face_req/antispoof.py):
   - `SpoofDetector` protocol (`predict_face()`, `annotate_detections()`, `spoof_threshold`) allows injecting test doubles cleanly.
-  - `KerasSpoofDetector` (`KerasMobileNetSpoofDetector` alias) reads Keras `.h5` Sequential CNN models (default: `models/model_1_gdrive.h5`, `150×150×3`, `/255.0` scaling) and Keras 3 `.keras` MobileNetV2 archives (`models/best_mobilenet_v2.keras`, `224×224×3`, `[-1, 1]` rescaling) via `pyfive` + `numpy`.
-  - At load time, MobileNetV2 `BatchNormalization` layers are folded into preceding `Conv2D`/`DepthwiseConv2D` weights and `1×1` convolutions are reshaped for BLAS `matmul`.
-  - **Crop & Scoring**: `_extract_face_crop()` expands each face bounding box by `margin=0.2` clamped to frame bounds. `predict_crop()` computes `spoof_score` and `live_score = 1.0 - spoof_score` (using `invert_labels=True` by default for `1.0 = Live, 0.0 = Spoof`), and classifies `is_spoof = live_score < spoof_threshold` so raising `spoof_threshold` strictly increases anti-spoof strictness.
+  - `KerasSpoofDetector` reads Keras `.h5` Sequential CNN models (default: `models/model_1_gdrive.h5`, `150×150×3`, `/255.0` scaling) via `pyfive` + `numpy`.
+  - **Crop & Scoring**: `_extract_face_crop()` expands each face bounding box by `margin=0.20` clamped to frame bounds. `predict_crop()` computes `spoof_score` and `live_score = 1.0 - spoof_score` (using `invert_labels=True` by default for `1.0 = Live, 0.0 = Spoof`), and classifies `is_spoof = live_score < spoof_threshold` so raising `spoof_threshold` strictly increases anti-spoof strictness.
 
 ### 2.7 Visualization & Desktop Loop
 - [`src/face_req/visualizer.py`](../src/face_req/visualizer.py): `annotate_frame()` draws color-coded boxes (alert red for `Spoof`, bright cyan-blue for matched `Live`, warm amber for `Live | Unknown`, emerald for plain detection), `Live |` / `Spoof` prefixes, optional Gaussian face blur (`apply_face_blur()`), keypoints, and the top-left HUD (including `SPOOF ALERT` when any face is spoofed, while excluding spoofed faces from `Match:`).

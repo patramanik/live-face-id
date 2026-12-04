@@ -7,11 +7,11 @@
 
 ## 1. Test Strategy
 
-The test suite verifies configuration parsing, detection bounding-box math, frame visualization, recognizer gallery persistence, Keras `.h5`/`.keras` anti-spoofing inference, headless pipeline execution, and FastAPI Web UI endpoints without requiring a physical webcam in automated runs.
+The test suite verifies configuration parsing, detection bounding-box math, frame visualization, recognizer gallery persistence, Keras `.h5` anti-spoofing inference, headless pipeline execution, and FastAPI Web UI endpoints without requiring a physical webcam in automated runs.
 
 | Test Module | Scope | Test Doubles / Environment |
 | :--- | :--- | :--- |
-| [`tests/test_antispoof.py`](../tests/test_antispoof.py) | `KerasSpoofDetector` missing-file error, `models/model_1_gdrive.h5` & `models/best_mobilenet_v2.keras` inference, `Live`/`Spoof` labels, `invert_labels`, strict `spoof_threshold` escalation, and crop validation | Synthetic NumPy frames; skips model tests only if local model files are absent |
+| [`tests/test_antispoof.py`](../tests/test_antispoof.py) | `KerasSpoofDetector` missing-file error, `models/model_1_gdrive.h5` inference, `Live`/`Spoof` labels, `invert_labels`, strict `spoof_threshold` escalation, and crop validation | Synthetic NumPy frames; skips model tests only if local model files are absent |
 | [`tests/test_detectors.py`](../tests/test_detectors.py) | `Detection.clamped()`, `AppConfig`/`parse_args()`, `create_detector()`, `HaarFaceDetector`, `MediaPipeFaceDetector`, `YuNetFaceDetector`, `resolve_model_path()` | Blank/empty NumPy frames; skips model-backed tests only if local `models/` weights are absent |
 | [`tests/test_recognizer.py`](../tests/test_recognizer.py) | `SFaceRecognizer` input validation, blank-frame handling, `match_threshold` bounds, gallery JSON/NPY round-trip & deletion | Temporary `tmp_path` gallery directories |
 | [`tests/test_visualizer.py`](../tests/test_visualizer.py) | `apply_face_blur()` ROI isolation, `annotate_frame()` immutability, confidence, recognized/unknown labels, and `Live`/`Spoof` overlays | Synthetic NumPy frames |
@@ -28,7 +28,7 @@ Run the full suite from the project root:
 .venv\Scripts\python.exe -m pytest -v
 ```
 
-Latest verified result: **24 passed** across all 6 test files (`test_antispoof.py`, `test_app_headless.py`, `test_detectors.py`, `test_recognizer.py`, `test_visualizer.py`, `test_web_server.py`).
+Latest verified result: **23 passed** across all 6 test files (`test_antispoof.py`, `test_app_headless.py`, `test_detectors.py`, `test_recognizer.py`, `test_visualizer.py`, `test_web_server.py`).
 
 > [!NOTE]
 > On Windows, `starlette.testclient.TestClient` initializes an `asyncio` event loop that creates a loopback TCP `socketpair()`. In restricted environments that block loopback sockets, run `pytest` with loopback access allowed, or run non-Web UI tests with `pytest --ignore=tests/test_web_server.py`.

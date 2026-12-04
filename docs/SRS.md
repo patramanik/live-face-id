@@ -35,7 +35,7 @@ The system provides two operating modes over a shared detection, recognition, an
 ## 2. Overall Description
 
 ### 2.1 System Context
-`live-face-id` runs locally on the user's workstation without cloud API calls for inference or storage. External network access is used only on first run (if model weights are absent in `models/`) to download official MediaPipe/OpenCV Zoo model files. Anti-spoofing weights (`models/model_1_gdrive.h5` or `models/best_mobilenet_v2.keras`) are loaded directly from disk using `pyfive` + `numpy`, eliminating TensorFlow/h5py runtime dependencies.
+`live-face-id` runs locally on the user's workstation without cloud API calls for inference or storage. External network access is used only on first run (if model weights are absent in `models/`) to download official MediaPipe/OpenCV Zoo model files. Anti-spoofing weights (`models/model_1_gdrive.h5`) are loaded directly from disk using `pyfive` + `numpy`, eliminating TensorFlow/h5py runtime dependencies.
 
 ### 2.2 User Classes
 - **End User (Web UI)**: Enrolls people via photo upload, monitors the live webcam feed for `Live` vs. `Spoof` status, toggles privacy blur or spoof checks, tunes match/spoof thresholds, and saves snapshots through a browser.
@@ -45,7 +45,7 @@ The system provides two operating modes over a shared detection, recognition, an
 ### 2.3 Operating Environment
 - **OS**: Windows, macOS, or Linux (verified on 64-bit Windows with Python `3.15.2`)
 - **Runtime**: Python `>= 3.10`
-- **Hardware**: CPU execution (XNNPACK delegate for MediaPipe; OpenCV DNN for YuNet/SFace; NumPy vectorized inference for Keras `.h5`/`.keras` anti-spoofing); USB/integrated webcam optional for live capture
+- **Hardware**: CPU execution (XNNPACK delegate for MediaPipe; OpenCV DNN for YuNet/SFace; NumPy vectorized inference for Keras `.h5` anti-spoofing); USB/integrated webcam optional for live capture
 
 ---
 
@@ -81,7 +81,7 @@ The system provides two operating modes over a shared detection, recognition, an
 - **FR-4.4**: Users shall be able to update `match_threshold` (`[0.1, 0.95]` in Web UI; `[0.0, 1.0]` in `AppConfig`) dynamically without restarting the server.
 
 ### 3.5 Face Anti-Spoofing (`FR-5`)
-- **FR-5.1**: `KerasSpoofDetector` shall support loading Keras `.h5` Sequential CNN models (default: `models/model_1_gdrive.h5`, `150x150x3`) and Keras 3 `.keras` MobileNetV2 archives (`models/best_mobilenet_v2.keras`, `224x224x3`) via `pyfive` + `numpy`.
+- **FR-5.1**: `KerasSpoofDetector` shall load Keras `.h5` Sequential CNN models (default: `models/model_1_gdrive.h5`, `150x150x3`) via `pyfive` + `numpy`.
 - **FR-5.2**: For each detected face bounding box, the anti-spoofing detector shall crop the face region with a 20% margin and classify it as **`Spoof`** (`is_spoof=True`) or **`Live`** (`is_spoof=False`).
 - **FR-5.3**: Thresholding shall enforce strictness on live confidence: `is_spoof = (live_score < spoof_threshold)`, where `live_score = 1.0 - spoof_score`. Raising `spoof_threshold` (default `0.5`) shall require higher live confidence to pass as `Live` and shall never convert a `Spoof` face into `Live`.
 - **FR-5.4**: Label polarity shall be configurable via `--invert-spoof-labels` and the Web UI **Flip Live/Spoof** control (`invert_spoof_labels` in `/api/settings`), with default `invert_labels=True` (`raw_prob` treated as `P(Live)` for `model_1_gdrive.h5`).
@@ -117,7 +117,7 @@ Served by FastAPI + Uvicorn (default `http://127.0.0.1:8000`):
 - MJPEG stream at `GET /video_feed` (`multipart/x-mixed-replace; boundary=frame`)
 
 ### 4.3 File System Artifacts
-- `models/`: Cached `.tflite`/`.onnx` models and local `.h5`/`.keras` anti-spoofing weights
+- `models/`: Cached `.tflite`/`.onnx` models and local `.h5` anti-spoofing weights
 - `known_faces/`: `gallery.json`, `<person_id>.npy`, `<person_id>.jpg`
 - `snapshots/`: Annotated `.png` captures
 

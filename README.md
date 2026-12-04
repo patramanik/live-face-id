@@ -6,7 +6,7 @@
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks-00A8E8.svg)](https://developers.google.com/mediapipe)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A modular, real-time **facial detection**, **photo-based person recognition**, and **face anti-spoofing** application in Python powered by **MediaPipe Tasks**, **OpenCV (`YuNet`, `SFace`, `Haar Cascade`)**, **Keras `.h5`/`.keras` (NumPy + `pyfive`)**, and **FastAPI**.
+A modular, real-time **facial detection**, **photo-based person recognition**, and **face anti-spoofing** application in Python powered by **MediaPipe Tasks**, **OpenCV (`YuNet`, `SFace`, `Haar Cascade`)**, **Keras `.h5` (NumPy + `pyfive`)**, and **FastAPI**.
 
 - **Web UI Mode (`--web`)**: Upload a photo of a person, verify liveness against spoofs, and detect & label them in real time on your webcam feed from your browser.
 - **Desktop Mode**: Low-latency OpenCV window with switchable detection backends, anti-spoofing (`Live` / `Spoof`), facial keypoints, privacy blur, and snapshot capture.
@@ -40,7 +40,7 @@ A modular, real-time **facial detection**, **photo-based person recognition**, a
   - Stores registered people, thumbnails, and `.npy` embeddings locally in `known_faces/`.
   - Matches live webcam faces by cosine similarity with an adjustable sensitivity slider (`--match-threshold`).
 - **Face Anti-Spoofing (`Live` vs `Spoof`)**
-  - Evaluates detected faces using [`models/model_1_gdrive.h5`](models/model_1_gdrive.h5) (or `.keras` MobileNetV2 models such as `models/best_mobilenet_v2.keras`) loaded directly in **NumPy + `pyfive`** without requiring TensorFlow or `h5py`.
+  - Evaluates detected faces using [`models/model_1_gdrive.h5`](models/model_1_gdrive.h5) loaded directly in **NumPy + `pyfive`** without requiring TensorFlow or `h5py`.
   - Labels live faces as **`Live`** and presentation attacks (phone screens / printed photos) as **`Spoof`** with a red `SPOOF ALERT` overlay, and excludes spoofed faces from verified matches.
   - Blocks spoofed photo uploads during registration by default (with an optional override checkbox / `--allow-spoof-uploads`).
   - Strict liveness threshold (`--spoof-threshold`): raising the threshold strictly increases anti-spoof strictness (`live_score >= threshold` required for `Live`).
@@ -203,7 +203,7 @@ python -m face_req --backend haar --blur
 | `--gallery-dir` | `known_faces` | Directory for registered person photos and embeddings |
 | `--match-threshold` | `0.363` | Cosine similarity threshold for recognition in `[0.0, 1.0]` |
 | `--no-spoof` | `False` | Disable face anti-spoofing detection |
-| `--spoof-model-path` | `models/model_1_gdrive.h5` | Path to Keras `.h5` or `.keras` anti-spoofing model |
+| `--spoof-model-path` | `models/model_1_gdrive.h5` | Path to Keras `.h5` anti-spoofing model |
 | `--spoof-threshold` | `0.5` | Minimum live-confidence threshold in `[0.0, 1.0]` (higher is stricter) |
 | `--invert-spoof-labels` | `False` | Flip spoof model output polarity (`raw_prob >= 0.5` as Spoof vs Live) |
 | `--allow-spoof-uploads` | `False` | Allow registering uploaded photos even if flagged as `Spoof` |
@@ -260,7 +260,7 @@ live-face-id/
 │   └── face_req/
 │       ├── __init__.py
 │       ├── __main__.py           # CLI entry point (`python -m face_req`)
-│       ├── antispoof.py          # KerasSpoofDetector (.h5 / .keras in NumPy + pyfive)
+│       ├── antispoof.py          # KerasSpoofDetector (.h5 in NumPy + pyfive)
 │       ├── app.py                # Desktop detection loop & snapshot saving
 │       ├── camera.py             # VideoStream capture wrapper & FPSTracker
 │       ├── config.py             # AppConfig & CLI argument parsing
@@ -308,7 +308,7 @@ pytest -v
 - **`Unable to open video source: 0`**: Ensure no other app (Zoom, Teams, Camera app, or another `face_req` instance) is holding the webcam, or pass `--source 1` if you have multiple cameras.
 - **`No face detected in the uploaded picture`**: Use a well-lit, front-facing photo where the face is clearly visible and unobstructed.
 - **False positives / missed matches**: Adjust **Match Sensitivity** in the Web UI (or `--match-threshold` on the CLI). Lower values match more loosely; higher values (`0.40`–`0.50`) require stricter similarity.
-- **Anti-spoof polarity or sensitivity**: Raise **Spoof Threshold (Strict)** (`--spoof-threshold`) to require higher live confidence (stricter against spoofs), or click **Flip Live/Spoof** (`--invert-spoof-labels`) if using a custom `.h5`/`.keras` model with inverted output classes. If a static registration photo is blocked as `Spoof`, uncheck *Block photo registration if spoof is detected* in the Web UI.
+- **Anti-spoof polarity or sensitivity**: Raise **Spoof Threshold (Strict)** (`--spoof-threshold`) to require higher live confidence (stricter against spoofs), or click **Flip Live/Spoof** (`--invert-spoof-labels`) if using a custom `.h5` model with inverted output classes. If a static registration photo is blocked as `Spoof`, uncheck *Block photo registration if spoof is detected* in the Web UI.
 
 ---
 

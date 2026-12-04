@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 import numpy as np
 from pydantic import BaseModel, Field
 
-from face_req.antispoof import KerasMobileNetSpoofDetector, SpoofDetector
+from face_req.antispoof import KerasSpoofDetector, SpoofDetector
 from face_req.app import save_snapshot
 from face_req.camera import FPSTracker, FrameSource, VideoStream
 from face_req.config import AppConfig
@@ -32,7 +32,7 @@ class SettingsUpdate(BaseModel):
     blur_faces: bool | None = None
     match_threshold: float | None = Field(default=None, ge=0.1, le=0.95)
     spoof_enabled: bool | None = None
-    spoof_threshold: float | None = Field(default=None, ge=0.05, le=0.95)
+    spoof_threshold: float | None = Field(default=None, ge=0.05, le=0.99)
     invert_spoof_labels: bool | None = None
     block_spoof_uploads: bool | None = None
 
@@ -75,7 +75,7 @@ class LiveRecognitionSession:
         if spoof_detector is not None:
             self.spoof_detector: SpoofDetector | None = spoof_detector
         elif config.spoof_check and config.spoof_model_path.is_file():
-            self.spoof_detector = KerasMobileNetSpoofDetector(
+            self.spoof_detector = KerasSpoofDetector(
                 config.spoof_model_path,
                 spoof_threshold=config.spoof_threshold,
                 invert_labels=config.invert_spoof_labels,

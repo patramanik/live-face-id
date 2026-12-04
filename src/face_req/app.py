@@ -9,7 +9,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from face_req.antispoof import KerasMobileNetSpoofDetector, SpoofDetector
+from face_req.antispoof import KerasSpoofDetector, SpoofDetector
 from face_req.camera import FPSTracker, FrameSource, VideoStream
 from face_req.config import AppConfig
 from face_req.detectors import AVAILABLE_BACKENDS, Detection, FaceDetector, create_detector
@@ -94,7 +94,7 @@ def run_pipeline(
                 f"Anti-spoofing model not found at '{cfg.spoof_model_path}'; running without spoof check."
             )
             return None
-        return KerasMobileNetSpoofDetector(
+        return KerasSpoofDetector(
             cfg.spoof_model_path,
             spoof_threshold=cfg.spoof_threshold,
             invert_labels=cfg.invert_spoof_labels,

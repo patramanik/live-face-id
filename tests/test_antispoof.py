@@ -1,4 +1,4 @@
-"""Tests for KerasSpoofDetector (.h5 and .keras) and strictness threshold behavior."""
+"""Tests for KerasSpoofDetector (`models/model_1_gdrive.h5`) and strictness threshold."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def test_missing_model_raises(tmp_path: Path) -> None:
         KerasSpoofDetector(tmp_path / "missing.h5")
 
 
-def test_default_h5_model_inference_labels_and_strict_threshold() -> None:
+def test_h5_spoof_detector_inference_labels_and_strict_threshold() -> None:
     if not DEFAULT_SPOOF_MODEL_PATH.is_file():
         pytest.skip("model_1_gdrive.h5 not present locally")
 
@@ -50,14 +50,3 @@ def test_default_h5_model_inference_labels_and_strict_threshold() -> None:
         detector.spoof_threshold = 1.5
     with pytest.raises(ValueError):
         detector.predict_crop(np.empty((0, 0, 3), dtype=np.uint8))
-
-
-def test_keras_mobilenet_archive_still_supported() -> None:
-    keras_path = Path("models") / "best_mobilenet_v2.keras"
-    if not keras_path.is_file():
-        pytest.skip("best_mobilenet_v2.keras not present locally")
-
-    detector = KerasSpoofDetector(keras_path, spoof_threshold=0.5, invert_labels=True)
-    pred = detector.predict_crop(np.full((224, 224, 3), 128, dtype=np.uint8))
-    assert 0.0 <= pred.spoof_score <= 1.0
-    assert pred.label in ("Live", "Spoof")

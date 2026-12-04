@@ -28,7 +28,7 @@
    - **Start Camera / Stop Camera**: Connects or releases the webcam device.
    - **Blur: On / Off**: Toggles Gaussian privacy blur over all detected faces.
    - **Spoof Check: On / Off**: Enables or disables real-time anti-spoofing (`models/model_1_gdrive.h5`).
-   - **Flip Live/Spoof**: Inverts model output polarity (`invert_spoof_labels`) if testing an alternative `.h5`/`.keras` model.
+   - **Flip Live/Spoof**: Inverts model output polarity (`invert_spoof_labels`) if testing an alternative `.h5` model.
    - **Match Sensitivity** (`0.20` – `0.65`, default `0.36`): Adjusts the cosine similarity threshold. Lower values match more loosely; higher values reduce false positives.
    - **Spoof Threshold (Strict)** (`0.10` – `0.90`, default `0.50`): Minimum `live_score` required to pass as `Live`. Increasing this slider makes spoof detection stricter (requiring higher live confidence; otherwise labeling `Spoof`).
    - **Save Snapshot**: Saves the current annotated frame to `snapshots/`.
@@ -44,9 +44,6 @@ Run live detection directly in an OpenCV desktop window:
 
 # YuNet backend with 0.75x inference scaling and stricter spoof threshold
 .venv\Scripts\python.exe -m face_req --backend yunet --scale 0.75 --spoof-threshold 0.65
-
-# Use a custom .keras MobileNetV2 anti-spoof model
-.venv\Scripts\python.exe -m face_req --spoof-model-path models/best_mobilenet_v2.keras
 
 # Disable anti-spoofing check for maximum FPS
 .venv\Scripts\python.exe -m face_req --no-spoof
